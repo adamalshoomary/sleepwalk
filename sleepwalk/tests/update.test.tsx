@@ -59,6 +59,10 @@ function world(on: On, env: Record<string, string> = {}): World {
   })
   on('process.run', (_, e) => {
     w.runs.push([...e.argv])
+    // Windows, asked where the engine is, names its path.
+    if (e.argv[0] === 'powershell.exe') {
+      return { value: { exitCode: 0, stdout: `${CLAUDE}\r\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     const stdout = e.argv[0] === CLAUDE ? `${JSON.stringify(w.reply)}\n` : ''
     return { value: { exitCode: e.argv[0] === CLAUDE ? 0 : 1, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
@@ -80,7 +84,7 @@ const BAND = {
   plugin: NAME,
   surface: 'desktop',
   component: 'AbovePrompt',
-  props: { hasSurvey: false, isWorking: false, maxRows: 20, bodyColumns: 100, scroll: { offset: 0, bodyRows: 20 }, view: {} },
+  props: { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 20, bodyColumns: 100, scroll: { offset: 0, bodyRows: 20 }, view: {} },
 } as const
 
 async function start($: Engine, clock: MockClock) {
@@ -125,6 +129,23 @@ test('a newer version is offered, and Update installs it', async ($, on) => {
   expect((await band.find({ type: 'Svg' }))?.props.source).toBe(arrowStill)
   await band.press({ key: 'update-ok' })
   expect(await lineOf(band)).toBe('')
+})
+
+test('on Windows, where the app names no path, Update asks Windows where the engine is', async ($, on) => {
+  const clock = mock.clock(on, { now: T0 })
+  on('session.info', () => ({ value: { transcriptPath: '', platform: 'windows' as const } }))
+  on('process.hookEnv', () => ({ value: { CLAUDE_PID: '4242' } }))
+  const w = world(on, { CLAUDE_CODE_EXECPATH: '' })
+  const band = await $.ui.mount(BAND)
+  await start($, clock)
+  await band.press({ key: 'update-now' })
+  expect(w.runs[0]).toEqual(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', '(Get-Process -Id 4242).Path'])
+  expect(w.runs.filter(argv => argv[0] === CLAUDE)).toEqual([
+    [CLAUDE, 'plugin', 'marketplace', 'update', NAME],
+    [CLAUDE, 'plugin', 'update', `${NAME}@${NAME}`, '--json'],
+  ])
+  expect(await lineOf(band)).toBe(`${NAME} 1.1.0 is installed. Next chat uses it.`)
+  await band.unmount()
 })
 
 test('the same or an older version shows nothing', async ($, on) => {

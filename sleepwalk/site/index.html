@@ -2,155 +2,110 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>sleepwalk: shut your MacBook, Claude keeps working</title>
-<meta name="description" content="sleepwalk is a Claude Code mod that keeps a session working with the MacBook lid shut, then turns sleep back on when the work ends. Install it in one click.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#05090f">
+<title>sleepwalk: shut your laptop, Claude keeps working</title>
+<meta name="description" content="sleepwalk is a Claude Code mod that keeps a session working with the laptop lid shut, on macOS and Windows, then turns sleep back on when the work ends. Install it in one click.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="sleepwalk">
-<meta property="og:description" content="Shut your MacBook. Claude keeps working. A Claude Code mod for macOS. One switch keeps a session running with the lid shut, then turns sleep back on when the work ends.">
+<meta property="og:description" content="Shut your laptop. Claude keeps working. A Claude Code mod for macOS and Windows. One switch keeps a session running with the lid shut, then turns sleep back on when the work ends.">
 <meta property="og:url" content="https://adamalshoomary.github.io/sleepwalk/">
 <meta property="og:image" content="https://adamalshoomary.github.io/sleepwalk/card.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%234c3f91'/%3E%3Ctext x='16' y='23' font-family='Helvetica,Arial,sans-serif' font-size='20' font-weight='700' fill='white' text-anchor='middle'%3Es%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2305090f'/%3E%3Cpath transform='translate(4 4)' d='M14.6 3.3 C9.2 3.1 4.4 7.4 4.6 13.2 C4.8 18.4 9.6 21.4 14.2 20.6 C17.3 20.1 19.6 18.2 20.6 15.9 C15.2 17.1 10.6 13.4 10.9 8.6 C11.1 6.4 12.4 4.5 14.6 3.3 Z' fill='%23D97757'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/jost.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="vendor/three.module.min.js">
 <style>
-  :root { --bg: #f7f7fb; --fg: #1f2328; --muted: #59636e; --panel: #ffffff; --line: #dfdeea; --accent: #4c3f91; --accent-fg: #ffffff; --code: #efeef6; --app: #faf9f5; --app-fg: #3d3d3a; --app-muted: #7a776f; --app-band: #efeeea; --app-pill: #e2e1db; --app-box: #ffffff; --app-line: #dedcd4; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #0f1018; --fg: #e6e8eb; --muted: #9aa3ad; --panel: #171824; --line: #2b2c3c; --accent: #a99cf2; --accent-fg: #14151d; --code: #1e1f2c; --app: #262624; --app-fg: #dedcd2; --app-muted: #9a978e; --app-band: #31302d; --app-pill: #403f3a; --app-box: #30302e; --app-line: #45443f; } }
+  @font-face { font-family: "Jost"; font-style: normal; font-weight: 100 900; font-display: swap; src: url(fonts/jost.woff2) format("woff2"); }
 
+  :root { --night: #05090f; --white: #f3f6f8; --dim: rgba(243, 246, 248, .66); --coral: #D97757; --lime: #d4ff3a; --lime-ink: #1b2a02; --ease: cubic-bezier(.22, 1, .36, 1); }
   * { box-sizing: border-box; }
-  .chat { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 24px 48px -28px rgba(0,0,0,.35); }
-  .chat .label { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
-  .chat .label:not(:first-child) { margin-top: 18px; }
-  .row { display: flex; align-items: center; gap: 12px; font-size: 16px; }
-  .row span { flex: 1; }
-  .row em { font-style: normal; color: var(--muted); font-size: 14px; white-space: nowrap; }
-  .row.muted span { color: var(--muted); }
-  .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--muted); flex: none; }
-  .dot.on { border-color: var(--accent); background: var(--accent); }
-  .sub-row { margin: 6px 0 0 24px; font-size: 14px; color: var(--muted); }
-  /* A small copy of the desktop app: sleepwalk's band, the prompt box and its footer. */
-  .chat { background: var(--app); }
-  .aband { display: flex; align-items: center; gap: 10px; background: var(--app-band); border-radius: 10px; padding: 7px 10px; font-size: 15px; color: var(--app-fg); white-space: nowrap; }
-  .aband svg { flex: none; }
-  .aband .m { min-width: 0; color: var(--app-muted); overflow: hidden; text-overflow: ellipsis; }
-  .aband .pill { flex: none; background: var(--app-pill); border-radius: 7px; padding: 3px 10px; }
-  .abox { display: flex; align-items: center; gap: 10px; margin-top: 8px; background: var(--app-box); border: 1px solid var(--app-line); border-radius: 12px; padding: 11px 12px; color: var(--app-muted); font-size: 15px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
-  .abox .plus { flex: none; color: var(--app-fg); font-size: 20px; line-height: 1; }
-  .abox .ph { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .abox .stop { flex: none; width: 11px; height: 11px; border-radius: 2px; background: var(--app-fg); }
-  .abox .mic { flex: none; color: var(--app-fg); }
-  .afoot { display: flex; justify-content: space-between; gap: 16px; margin: 8px 4px 0; font-size: 13px; color: var(--app-fg); white-space: nowrap; }
-  .afoot .m { min-width: 0; color: var(--app-muted); overflow: hidden; text-overflow: ellipsis; }
-  .afoot small { font-size: 12px; margin-right: 6px; }
-  .ticks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; font-size: 15px; }
-  .ticks li::before { content: "✓ "; color: var(--accent); font-weight: 700; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--night); }
+  body { color: var(--white); font: 400 15px/1.5 "Jost", Futura, "Century Gothic", sans-serif; -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; opacity: 0; }
+  .live #view, .card #view { opacity: 1; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-  html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 18px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
-  main { max-width: 980px; margin: 0 auto; padding: 72px 24px 56px; }
-  a { color: var(--accent); }
-  a:focus-visible, button:focus-visible, summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-  code, pre { font: 15px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-  pre { background: var(--code); border-radius: 10px; padding: 14px 16px; margin: 0; overflow-x: auto; }
-  p code, span code { background: var(--code); border-radius: 6px; padding: 1px 6px; font-size: 15px; white-space: nowrap; }
-  h2 { font-size: 30px; line-height: 1.15; letter-spacing: -0.025em; margin: 0 0 16px; }
-  p { margin: 0 0 14px; }
-  section { margin: 0 0 80px; }
-  header { display: grid; grid-template-columns: 0.9fr 1.1fr; gap: 44px; align-items: center; margin: 0 0 80px; }
-  header > div { min-width: 0; }
-  header h1 { font-size: 96px; line-height: 0.9; letter-spacing: -0.05em; margin: 0 0 22px; font-weight: 800; }
-  header .lead { font-size: 28px; line-height: 1.25; letter-spacing: -0.015em; margin: 0 0 14px; font-weight: 500; }
-  header .sub { color: var(--muted); font-size: 17px; margin: 0; max-width: 420px; }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 40px 44px; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 24px 48px -32px rgba(0,0,0,.3); }
-  .top { display: flex; justify-content: space-between; align-items: center; gap: 32px; }
-  .top h2 { margin: 0 0 6px; font-size: 32px; }
-  .top p { margin: 0; font-size: 17px; color: var(--muted); }
-  .big { flex: none; display: inline-flex; align-items: center; gap: 14px; background: var(--accent); color: var(--accent-fg); text-decoration: none; font-weight: 700; font-size: 18px; letter-spacing: -0.01em; padding: 16px 24px; border-radius: 12px; transition: transform .12s ease, filter .12s ease; }
-  .big:hover { transform: translateY(-1px); filter: brightness(1.05); }
-  .big span { font-size: 20px; line-height: 1; }
-  .chips { list-style: none; margin: 22px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 10px; }
-  .chips li { border: 1px solid var(--line); border-radius: 999px; padding: 8px 16px; font-size: 15px; color: var(--muted); background: var(--panel); }
-  .chips li::before { content: "✓ "; color: var(--accent); font-weight: 700; }
-  details { margin: 20px 0 0; }
-  summary { cursor: pointer; font-weight: 600; color: var(--muted); }
-  details p { margin: 14px 0 8px; font-size: 16px; }
-  .warn { margin: 20px 0 0; padding: 14px 18px; border-radius: 12px; border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--panel); font-size: 16px; }
-  .demo video { display: block; width: 100%; height: auto; aspect-ratio: 1538 / 1084; border-radius: 16px; border: 1px solid var(--line); background: #141413; box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 24px 48px -28px rgba(0,0,0,.35); }
-  .demo p { margin: 12px 0 0; font-size: 15px; color: var(--muted); text-align: center; }
-  .run > p { max-width: 640px; }
-  .three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 28px; }
-  .three b { display: block; font-size: 17px; margin: 0 0 6px; }
-  .three span { color: var(--muted); font-size: 16px; line-height: 1.5; }
-  footer { margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; }
-  @media (max-width: 720px) {
-    main { padding: 44px 16px 40px; }
-    header { grid-template-columns: 1fr; gap: 28px; margin-bottom: 64px; }
-    header h1 { font-size: 68px; }
-    header .lead { font-size: 24px; }
-    h2 { font-size: 26px; }
-    section { margin-bottom: 72px; }
-    .panel { padding: 28px 22px; }
-    .top { flex-direction: column; align-items: stretch; gap: 20px; }
-    .top h2 { font-size: 28px; }
-    .big { justify-content: space-between; }
-    .three { grid-template-columns: 1fr; gap: 18px; }
-    .ticks { grid-template-columns: 1fr; }
-    .aband .m, .afoot > span:first-child { display: none; }
-    .afoot { justify-content: flex-end; }
-  }
+  /* The name, as a film's title card: thin, small and widely spaced, each letter a little off its line, as if it walked there asleep. */
+  .title { position: fixed; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; padding: 0 24px; text-align: center; pointer-events: none;
+    transition: opacity 1.5s var(--ease) .75s, filter 1.5s var(--ease) .75s; }
+  .title h1 { margin: 0; padding-left: .62em; color: var(--white); font: 300 clamp(21px, 3.3vw, 46px)/1 "Jost", Futura, sans-serif; letter-spacing: .62em; text-transform: lowercase; white-space: nowrap; }
+  .title h1 span { display: inline-block; animation: wander 7s ease-in-out infinite; }
+  .title h1 span:nth-child(2n) { animation-delay: -1.3s; } .title h1 span:nth-child(3n) { animation-delay: -3.1s; } .title h1 span:nth-child(5n) { animation-delay: -4.6s; }
+  @keyframes wander { 0%, 100% { translate: 0 -.06em; } 50% { translate: 0 .07em; } }
+  .title svg { display: none; width: clamp(40px, 5vw, 60px); height: auto; margin: 0 0 30px; }
+  .live .title { opacity: 0; filter: blur(5px); }
+
+  /* The words, set as a film sets its subtitles: plain, white, at the foot of the picture. They come up once the focus has settled and then stay. */
+  .words { position: fixed; left: 0; right: 0; bottom: max(5.2vh, env(safe-area-inset-bottom)); z-index: 2; margin: 0; padding: 0 22px; text-align: center; pointer-events: none; opacity: 0; transition: opacity 1.4s var(--ease); }
+  .words p { margin: 0; text-wrap: balance; text-shadow: 0 1px 2px rgba(0, 0, 0, .95), 0 0 16px rgba(0, 0, 0, .75); }
+  .tag { font-weight: 500; font-size: clamp(16px, 1.55vw, 22px); letter-spacing: .01em; color: var(--white); }
+  .fine { margin-top: 5px !important; font-size: clamp(12.5px, 1.02vw, 14.5px); letter-spacing: .02em; color: var(--dim); }
+  .told .words { opacity: 1; }
+
+  /* The links. With the room running they sit unseen over the keys of the desk pad. Without it they are ordinary buttons. */
+  .keys { position: fixed; left: 0; right: 0; top: calc(50% + clamp(70px, 9vw, 110px)); z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px 28px; padding: 0 24px;
+    opacity: 0; animation: late .6s 2.6s var(--ease) forwards; }
+  @keyframes late { to { opacity: 1; } }
+  .keys a, .keys button { all: unset; cursor: pointer; }
+  html:not(.live) .keys a, html:not(.live) .keys button { color: var(--white); letter-spacing: .2em; text-transform: uppercase; font-weight: 500; font-size: 12.5px; border-bottom: 1px solid rgba(243, 246, 248, .32); padding: 3px 0; }
+  html:not(.live) .keys #k-install { padding: 15px 26px 15px 30px; border: 0; border-radius: 10px; background: var(--lime); color: var(--lime-ink); font-weight: 600; font-size: 13.5px; box-shadow: 0 0 44px -8px rgba(212, 255, 58, .5); }
+  html:not(.live) .keys #k-sound { display: none; }
+  html:not(.live) .keys :focus-visible { outline: 2px solid var(--white); outline-offset: 4px; border-radius: 6px; }
+  html:not(.js) #k-copy { display: none; }
+  .line { position: fixed; left: 0; right: 0; bottom: 8vh; z-index: 2; margin: 0; padding: 0 24px; text-align: center; color: var(--dim); font-size: 13px; letter-spacing: .02em; user-select: all; }
+
+  .boot .keys { animation: none; }
+  .live .keys { position: static; display: block; padding: 0; opacity: 1; animation: none; }
+  .live .keys a, .live .keys button { position: fixed; left: 0; top: 0; z-index: 3; display: block; border-radius: 6px; color: transparent; font-size: 1px; overflow: hidden; white-space: nowrap; user-select: none; will-change: transform; }
+  .live .keys :focus-visible { outline: 2px solid var(--white); outline-offset: 5px; }
+  .js .line { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* No 3D on this browser, or no scripts: a plain night page with the moon, the name, the words and the same links. */
+  .fallback body, html:not(.js) body { background: radial-gradient(120% 80% at 50% 0%, #17384a 0%, #0b1c2a 45%, #05090f 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 30px; padding: 24px; overflow: auto; }
+  .fallback #view, html:not(.js) #view { display: none; }
+  .fallback .title, .fallback .keys, .fallback .line, .fallback .words, html:not(.js) .title, html:not(.js) .keys, html:not(.js) .line, html:not(.js) .words { position: static; display: block; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; padding: 0; text-align: center; opacity: 1; }
+  .fallback .title, html:not(.js) .title { display: grid; }
+  .fallback .title svg, html:not(.js) .title svg { display: block; }
+  .fallback .keys, html:not(.js) .keys { display: flex; animation: none; }
+  .fallback .fine, html:not(.js) .fine { max-width: 40em; margin-inline: auto; }
+  /* The link preview picture: the shot, with the name over it. */
+  .card .keys, .card .line, .card .words { display: none; }
+  .card .title { opacity: 1; filter: none; transition: none; place-content: start center; padding-top: 64px; }
+  .card .title h1 { font-size: 40px; text-shadow: 0 1px 3px rgba(0, 0, 0, .8), 0 0 26px rgba(0, 0, 0, .6); }
+  .card .title h1 span { animation: none; }
+  .cut .title, .cut .words { transition: none; }                 /* a held frame shows no fade in progress */
+
+  @media (prefers-reduced-motion: reduce) { .title { transition: opacity .01s .75s; } .live .title { filter: none; } .title h1 span { animation: none; } .words { transition: none; } }
 </style>
+<script>document.documentElement.classList.add("js");</script>
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 </head>
 <body>
-<main>
-  <header>
-    <div>
-      <h1>sleepwalk</h1>
-      <p class="lead">Shut your MacBook. Claude keeps working.</p>
-      <p class="sub">A Claude Code mod for macOS. One switch keeps a session running with the lid shut, then turns sleep back on when the work ends.</p>
-    </div>
-    <div class="chat">
-  <div class="aband"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" aria-hidden="true" viewBox="0 0 24 24"><style>.swg{transform-box:view-box;transform-origin:12px 12px;animation:swg 2.4s cubic-bezier(.3,0,.2,1) 0.00s both}.swr{transform-box:view-box;transform-origin:12px 12px;animation:swr 4.8s cubic-bezier(.45,0,.55,1) 2.40s infinite}.swb{animation:swb 4.8s cubic-bezier(.45,0,.55,1) 2.40s infinite}@keyframes swg{0%{transform:scale(0)}12%{transform:scale(0.16)}100%{transform:scale(1)}}@keyframes swr{0%,50%,100%{transform:rotate(0)}25%{transform:rotate(-10deg)}75%{transform:rotate(9deg)}}@keyframes swb{0%,100%{d:path("M14.6 3.3 C9.2 3.1 4.4 7.4 4.6 13.2 C4.8 18.4 9.6 21.4 14.2 20.6 C17.3 20.1 19.6 18.2 20.6 15.9 C15.2 17.1 10.6 13.4 10.9 8.6 C11.1 6.4 12.4 4.5 14.6 3.3 Z")}50%{d:path("M14.6 3.3 C9.2 3.1 4.4 7.4 4.6 13.2 C4.8 18.4 9.6 21.4 14.2 20.6 C16.6 20.2 18.4 19.0 19.4 17.6 C13.4 18.6 8.3 15.4 8.2 10.0 C8.1 7.2 10.6 4.6 14.6 3.3 Z")}}</style><g class="swg"><g class="swr"><path class="swb" d="M14.6 3.3 C9.2 3.1 4.4 7.4 4.6 13.2 C4.8 18.4 9.6 21.4 14.2 20.6 C17.3 20.1 19.6 18.2 20.6 15.9 C15.2 17.1 10.6 13.4 10.9 8.6 C11.1 6.4 12.4 4.5 14.6 3.3 Z" fill="#D97757"/></g></g></svg><span>Awake until 15:25</span><span class="m">1 h 58 min left, battery 80%</span><span class="pill">Stop</span></div>
-  <div class="abox"><span class="plus">+</span><span class="ph">⏎ to send, ⌘⏎ to queue for later</span><span class="stop"></span><svg class="mic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
-  <div class="afoot"><span>Bypass permissions</span><span class="m"><small>sleepwalk</small>awake until 15:25, battery 80%</span></div>
-  <p class="label">Kept working with the lid shut</p>
-  <ul class="ticks"><li>Shell and network</li><li>Both browsers</li><li>Computer use</li><li>Other sessions</li></ul>
+<canvas id="view" aria-hidden="true"></canvas>
+
+<div class="title">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.6 3.3 C9.2 3.1 4.4 7.4 4.6 13.2 C4.8 18.4 9.6 21.4 14.2 20.6 C17.3 20.1 19.6 18.2 20.6 15.9 C15.2 17.1 10.6 13.4 10.9 8.6 C11.1 6.4 12.4 4.5 14.6 3.3 Z" fill="#D97757"/></svg>
+  <h1 aria-label="sleepwalk"><span>s</span><span>l</span><span>e</span><span>e</span><span>p</span><span>w</span><span>a</span><span>l</span><span>k</span></h1>
 </div>
-  </header>
 
-  <section class="demo">
-    <video src="demo.mp4" poster="demo-poster.jpg" autoplay muted loop playsinline controls preload="metadata" aria-label="A Claude chat starts a long job. A click on Stay awake with lid shut turns the moon on. The lid shuts, the chat keeps moving on a phone through Remote Control, and when the lid opens the tests pass."></video>
-    <p>Real recording, sped up. Turn the sound on for the effects.</p>
-  </section>
+<div class="words">
+  <p class="tag">Shut your laptop. Claude keeps working.</p>
+  <p class="fine">macOS and Windows. Keep it on a hard surface, and never run a shut laptop in a bag.</p>
+</div>
 
-  <section id="install">
-    <div class="panel">
-      <div class="top">
-        <div>
-          <h2>Install</h2>
-          <p>One click, then press Return.</p>
-        </div>
-        <a class="big" href="claude://code/new?q=Install%20the%20sleepwalk%20mod%20from%20https%3A%2F%2Fgithub.com%2Fadamalshoomary%2Fsleepwalk.">Open in Claude Code <span>→</span></a>
-      </div>
-    </div>
-    <ul class="chips" aria-label="You need"><li>Claude Code desktop app</li><li>macOS</li><li>Your Mac password</li></ul>
-    <p class="warn">The screen stays unlocked while it's on. Keep the Mac on a hard surface, never in a bag.</p>
-    <details>
-      <summary>Another way to install</summary>
-      <p>Desktop app: <b>+</b> next to the prompt → <b>Plugins</b> → <b>Add marketplace</b> → <code>adamalshoomary/sleepwalk</code> → <b>Add plugin</b>.</p>
-    </details>
-  </section>
+<nav class="keys" aria-label="Install sleepwalk">
+  <a id="k-install" href="claude://code/new?q=Install%20the%20sleepwalk%20mod%20from%20https%3A%2F%2Fgithub.com%2Fadamalshoomary%2Fsleepwalk.">Install in Claude Code</a>
+  <button id="k-copy" type="button">Copy the install line</button>
+  <a id="k-github" href="https://github.com/adamalshoomary/sleepwalk" target="_blank" rel="noopener">GitHub</a>
+  <button id="k-sound" type="button" aria-pressed="false">Sound</button>
+</nav>
+<p class="line">Install the sleepwalk mod from https://github.com/adamalshoomary/sleepwalk.</p>
+<p class="sr" id="say" role="status" aria-live="polite"></p>
 
-  <section class="run">
-    <h2>Then turn it on</h2>
-    <p>Click the moon <b>☾</b> in the footer under the prompt, beside the model name, or type <code>/lid on</code>. In a new chat the moon shows after your first message. Enter your password, then shut the lid.</p>
-    <div class="three"><div><b>Before you shut it</b><span>Use Auto or Bypass permissions, or approve from your phone with Remote Control.</span></div><div><b>When it ends</b><span>2 minutes after the work, after 2 hours, at 25% battery, or if the Mac gets hot.</span></div><div><b>Nothing left behind</b><span>Nothing stays installed. A shut Mac goes straight back to sleep.</span></div></div>
-  </section>
-
-  <footer>
-    <p><a href="https://github.com/adamalshoomary/sleepwalk">sleepwalk on GitHub</a> · MIT licence</p>
-  </footer>
-</main>
+<script type="module" src="night/main.js"></script>
 </body>
 </html>

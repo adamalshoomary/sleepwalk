@@ -5,13 +5,13 @@
     "url": "https://github.com/adamalshoomary"
   },
   "metadata": {
-    "description": "The sleepwalk mod for Claude Code: keep a session working with the MacBook lid shut."
+    "description": "The sleepwalk mod for Claude Code: keep a session working with the laptop lid shut, on macOS and Windows."
   },
   "plugins": [
     {
       "name": "sleepwalk",
       "source": "./sleepwalk",
-      "description": "Keeps a Claude Code session working with the MacBook lid shut, then turns sleep back on when the work ends."
+      "description": "Keeps a Claude Code session working with the laptop lid shut, on macOS and Windows, then turns sleep back on when the work ends."
     }
   ]
 }

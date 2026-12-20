@@ -95,10 +95,35 @@ async function check($: EngineInterface) {
   }
 }
 
+/**
+ * The Claude Code program to run. The desktop app on Windows names no path
+ * and puts no `claude` on PATH, so there Windows is asked where this
+ * session's own engine is.
+ */
+async function claudePath($: EngineInterface): Promise<string> {
+  const named = await $.env.get('CLAUDE_CODE_EXECPATH')
+  if (named) return named
+
+  const info = await $.session.info().catch(() => null)
+  if (info?.platform === 'windows') {
+    const env = await $.process.hookEnv().catch((): Record<string, string> => ({}))
+    const pid = (env.CLAUDE_PID ?? '').trim()
+    if (/^\d+$/.test(pid)) {
+      const found = await $.process
+        .run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', `(Get-Process -Id ${pid}).Path`])
+        .catch(() => null)
+      const path = found?.stdout.split('\n')[0]?.trim()
+      if (path) return path
+    }
+  }
+
+  return 'claude'
+}
+
 async function install($: EngineInterface, latest: string) {
   const name = $.plugin.name
   await update($, view, () => ({ phase: 'updating' as const, latest }))
-  const claude = (await $.env.get('CLAUDE_CODE_EXECPATH')) || 'claude'
+  const claude = await claudePath($)
   const by = `claude plugin update ${name}@${name}`
   let text = `Couldn't update. Run ${by} in a terminal.`
   let isWarning = true

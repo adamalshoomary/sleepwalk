@@ -2,7 +2,9 @@
 
 # sleepwalk
 
-**Shut your MacBook. Claude keeps working.**
+**Shut your laptop. Claude keeps working.**
+
+Sleep comes back on by itself when the work ends.
 
 [![Release](https://img.shields.io/github/v/release/adamalshoomary/sleepwalk?label=release&color=4c3f91)](https://github.com/adamalshoomary/sleepwalk/releases/latest)
 [![Licence](https://img.shields.io/badge/licence-MIT-718096)](/sleepwalk/LICENSE)
@@ -15,13 +17,9 @@
 
 <p align="center"><sub><a href="/sleepwalk/docs/demo.mp4">Watch with sound</a></sub></p>
 
-> [!WARNING]
-> While sleepwalk is on, the screen does not lock. Anyone who opens the lid finds the Mac unlocked.
-> Never run a shut Mac in a bag, on a bed or under a blanket. Keep it on a hard surface.
-
 ## Install
 
-Paste this into Claude Code:
+Paste this into Claude Code, on macOS or Windows:
 
 ```
 Install the sleepwalk mod from https://github.com/adamalshoomary/sleepwalk.
@@ -34,17 +32,31 @@ In the desktop app: click **+** next to the prompt box, then **Plugins**, then *
 
 </details>
 
-## What you see
+## Use
 
 ![Off: a small moon button in the footer under the prompt, beside the model name. On: a row above the prompt with a filled moon, "Awake until 21:10, 2 h left, battery 59%", and a Stop button.](/sleepwalk/docs/band.png)
 
-1. Click the moon **☾** in the footer under the prompt, beside the model name. In a new chat it shows after your first message.
-2. Type your Mac password.
-3. When the row above the prompt says **Awake until**, shut the lid.
+| Do this | When |
+|---|---|
+| Click the moon **☾** under the prompt | before you shut the lid |
+| Click **Stop** | to turn sleep back on early |
+| `/lid on 30` | to set a limit of 30 minutes |
+| `/lid status` | to see the time left and the battery |
 
-Click **Stop** to turn sleep back on early.
+A Mac asks for your password once. Windows asks for nothing. In a new chat, the moon shows after your first message.
 
-Before you shut the lid, switch the chat to Auto or Bypass permissions, or turn on Remote Control and answer from your phone. A question nobody answers stops the work.
+> [!WARNING]
+> While sleepwalk is on, the screen may not lock. Anyone who opens the lid can find the laptop unlocked.
+> Never run a shut laptop in a bag, on a bed or under a blanket. Keep it on a hard surface.
+
+<details>
+<summary>Before you shut the lid</summary>
+
+Switch the chat to Auto or Bypass permissions, or turn on Remote Control and answer from your phone. A question nobody answers stops the work.
+
+While one chat keeps the laptop awake, your other chats show **Awake:** and that chat's name, with an **Open** button that takes you to it. A second chat that turns sleepwalk on joins the first.
+
+</details>
 
 <details>
 <summary>When sleep comes back on</summary>
@@ -52,26 +64,12 @@ Before you shut the lid, switch the chat to Auto or Bypass permissions, or turn 
 At the first of these:
 
 - 2 minutes after the work ends. Background commands, agents and `/loop` wake-ups count as work.
-- After 2 hours.
+- After 2 hours, or the limit you set, from 5 to 720 minutes.
 - On battery, at 25% charge.
-- When the Mac gets hot.
-- When the chat ends, or you click **Stop**.
+- When the laptop gets hot.
+- When the chat ends, or you click **Stop** or type `/lid off`.
 
-If the lid is shut at that moment, the Mac goes to sleep at once. The row goes, and a line in the chat says why sleep came back on.
-
-</details>
-
-<details>
-<summary>Commands</summary>
-
-Type these in the chat:
-
-- `/lid on` does the same as the moon button.
-- `/lid on 30` sets a 30-minute limit, from 5 to 720 minutes.
-- `/lid off` turns sleep back on.
-- `/lid status` shows the time left and the battery.
-
-While one chat keeps the Mac awake, your other chats show **Awake:** and that chat's name, with an **Open** button that takes you to it. A second chat that types `/lid on` joins the first, with no password.
+If the lid is shut at that moment, the laptop goes to sleep at once. The row goes, and a line in the chat says why sleep came back on.
 
 </details>
 
@@ -85,21 +83,24 @@ Once a day, sleepwalk checks GitHub for a new version. When one is out, a line a
 <details>
 <summary>Limits</summary>
 
-- sleepwalk uses a macOS setting that Apple does not document. A macOS update could change it.
-- If something kills sleepwalk's helper, sleep stays off. The next chat finds it and shows **Turn it back on**.
-- An organisation's policy can block the password box.
+- On a Mac, sleepwalk uses a macOS setting that Apple does not document. A macOS update could change it.
+- If something kills sleepwalk's helper on a Mac, sleep stays off. The next chat finds it and shows **Turn it back on**. On Windows, the next chat puts the lid setting back by itself.
+- An organisation's policy can block the password box on a Mac, or the helper script on Windows.
 
 </details>
 
 <details>
 <summary>How it works</summary>
 
-1. The password box starts one helper that runs as the Mac's administrator. It turns sleep off with `pmset -a disablesleep 1` and keeps the display awake with `caffeinate`.
-2. Every 15 seconds, each chat that uses sleepwalk tells the helper that it is still alive.
-3. The helper turns sleep back on when no chat is alive, when a limit is reached, or when you click **Stop**.
-4. Nothing stays installed. The helper writes one line to the system log when it starts and one when it ends.
+sleepwalk finds out by itself whether it runs on macOS or Windows.
 
-To check the mod, run `sh tests/watcher.test.sh` and `claude plugin test .` in the `sleepwalk` folder of this repository. The watcher tests use a fake `pmset` and change nothing.
+1. On a Mac, the password box starts one helper that runs as the Mac's administrator. It turns sleep off with `pmset -a disablesleep 1` and keeps the display awake with `caffeinate`.
+2. On Windows, the moon starts one hidden helper that runs as you, with no admin prompt. It asks Windows to stay awake, and it sets "When I close the lid" to "Do nothing" for as long as the hold lasts.
+3. Every 15 seconds, each chat that uses sleepwalk tells the helper that it is still alive.
+4. The helper turns sleep back on when no chat is alive, when a limit is reached, or when you click **Stop**. On Windows it puts your lid setting back as it found it.
+5. Nothing stays installed. On a Mac the helper writes one line to the system log when it starts and one when it ends. On Windows it keeps those lines in `%LOCALAPPDATA%\sleepwalk\log`.
+
+To check the mod, run these in the `sleepwalk` folder of this repository: `claude plugin test .` on either system, `sh tests/watcher.test.sh` on a Mac, and `powershell -ExecutionPolicy Bypass -File tests\watcher.test.ps1` on Windows. The watcher tests use fake readings and change nothing.
 
 </details>
 
@@ -110,8 +111,8 @@ If a user asks you to install sleepwalk from this page:
 
 1. Run `claude plugin install sleepwalk --marketplace adamalshoomary/sleepwalk`.
 2. Tell the user to start a new chat in the desktop app.
-3. Tell the user to send the new chat a first message, then click the moon in the footer under the prompt, beside the model name, and type their Mac password.
-4. Never turn sleepwalk on for the user. The password is theirs to type.
+3. Tell the user to send the new chat a first message, then click the moon in the footer under the prompt, beside the model name. On a Mac they then type their Mac password. Windows asks for nothing.
+4. Never turn sleepwalk on for the user. The switch and the password are theirs.
 
 </details>
 

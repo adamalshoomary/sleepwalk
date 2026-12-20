@@ -39,6 +39,8 @@ import {
 import type { Battery, Settings, Watcher } from './facts'
 import { BAND_W, DRAW_S, HOLD_S, ICON_PX, UNDRAW_S, banded, moonCleared, moonOff, moonRunning, moonUndraw } from './icons'
 import { below, checkSoon, registerUpdate } from './update'
+import { clockOf, findChatArgv, isAbsolute, isListed, openArgv, slashes, tasklistArgv, watcherArgv, winBeatDir, winChatsDirs, winFactsOf } from './win'
+import type { Os } from './win'
 import { WIPE_MS } from './words'
 import type { Words } from './words'
 
@@ -50,6 +52,10 @@ import type { Words } from './words'
 // This module writes the heartbeat while the session works, draws the band
 // while the Mac is kept awake, the footer's moon switch and /lid, and stops
 // beating 2 minutes after the work ends.
+//
+// On Windows no password is needed: the watcher is hooks/watcher.ps1, started
+// as the person, and what it writes in the heartbeat folder is how this
+// module knows it runs. The rest is the same on both systems.
 
 type Run = { exitCode: number; stdout: string; stderr: string }
 type Facts = { isSleepOff: boolean | null; battery: Battery; watchers: Watcher[] }
@@ -85,6 +91,8 @@ let moon: { shownAt: number; source: string } | null = null
 let leaving: { under: string; undraw: string; isCleared: boolean } | null = null
 /** The band row's phase and when it began, so its words wipe in once per phase. */
 let shownPhase: { phase: string; since: number } | null = null
+/** The system this session runs on, asked once per session start. */
+let os: Os | null = null
 
 /** Milliseconds: the words wipe in once the moon is three quarters grown; as the band goes, they wipe out here. */
 const WORDS_IN_MS = DRAW_S * 750
@@ -102,7 +110,92 @@ async function run($: EngineInterface, argv: readonly string[], timeoutMs = 10_0
   }
 }
 
+async function osOf($: EngineInterface): Promise<Os> {
+  if (os === null) {
+    const info = await $.session.info().catch(() => null)
+    os = info?.platform === 'windows' ? 'windows' : 'macos'
+  }
+  return os
+}
+
+/** The computer's name in the words a person reads. */
+function named(host: Os): string {
+  return host === 'windows' ? 'PC' : 'Mac'
+}
+
+async function pause($: EngineInterface, ms: number): Promise<void> {
+  if ((await osOf($)) === 'windows') {
+    await $.clock.sleep(ms)
+    return
+  }
+  await run($, ['/bin/sleep', String(ms / 1000)])
+}
+
+/** The heartbeat folder, or null when the system does not name the person's own folder. */
+async function dirOf($: EngineInterface): Promise<string | null> {
+  if ((await osOf($)) === 'windows') {
+    const local = await $.env.get('LOCALAPPDATA')
+    return local && isAbsolute(slashes(local)) ? winBeatDir(local) : null
+  }
+  const home = await $.env.get('HOME')
+  return home?.startsWith('/') ? beatDir(home) : null
+}
+
+/** The session's own process, which its heartbeat file is named after. */
+async function pidOf($: EngineInterface): Promise<string> {
+  if ((await osOf($)) === 'windows') {
+    const env = await $.process.hookEnv().catch((): Record<string, string> => ({}))
+    return (env.CLAUDE_PID ?? '').trim()
+  }
+  return (await run($, ['/bin/sh', '-c', 'echo $PPID'])).stdout.trim()
+}
+
+/** The Windows watcher script, a file of the mod's own. */
+function winScript($: EngineInterface): string {
+  return `${$.plugin.root}/hooks/watcher.ps1`
+}
+
+/** On Windows the watcher's folder says it all, so no command runs while its file is fresh. */
+async function readWinFacts($: EngineInterface): Promise<Facts> {
+  const none: Battery = { percent: null, isOnBattery: false }
+  const dir = await dirOf($)
+  if (dir === null) return { isSleepOff: null, battery: none, watchers: [] }
+
+  const [entries, now] = await Promise.all([$.fs.list(dir).catch(() => []), $.clock.now()])
+  const has = (name: string) => entries.some(entry => entry.name === name)
+  const [watcherText, powerText] = await Promise.all([
+    has('watcher') ? $.fs.read(`${dir}/watcher`).catch(() => '') : '',
+    has('power') ? $.fs.read(`${dir}/power`).catch(() => '') : '',
+  ])
+  let found = winFactsOf({ entries, now, watcherText, powerText, dir, isAlive: false })
+  // A file gone stale is a killed watcher, or one the PC's own sleep held up: ask Windows which.
+  if (found.stalePid !== null) {
+    const listed = await run($, tasklistArgv(found.stalePid))
+    if (isListed(listed.stdout, found.stalePid)) found = winFactsOf({ entries, now, watcherText, powerText, dir, isAlive: true })
+    else found = { ...found, stalePid: null, isLeftBehind: true }
+  }
+  // A killed watcher's files only cost a look at each later read: delete them.
+  if (found.isLeftBehind && found.stalePid === null) {
+    await $.fs.remove(`${dir}/watcher`).catch(() => undefined)
+    if (has('power')) await $.fs.remove(`${dir}/power`).catch(() => undefined)
+  }
+
+  return {
+    isSleepOff: found.watcher !== null || found.isLidChanged,
+    battery: found.battery,
+    watchers: found.watcher ? [found.watcher] : [],
+  }
+}
+
+/** Windows: puts the lid setting back after a watcher that was killed. No password is needed. */
+async function mend($: EngineInterface): Promise<void> {
+  const dir = await dirOf($)
+  if (dir !== null) await run($, watcherArgv(winScript($), 'mend', dir), 30_000)
+}
+
 async function readFacts($: EngineInterface): Promise<Facts> {
+  if ((await osOf($)) === 'windows') return readWinFacts($)
+
   const [pmset, batt, ps] = await Promise.all([
     run($, ['/usr/bin/pmset', '-g']),
     run($, ['/usr/bin/pmset', '-g', 'batt']),
@@ -122,6 +215,11 @@ function ownWatchers(facts: Facts, beat: string): Watcher[] {
 }
 
 async function clockText($: EngineInterface, ms: number): Promise<string> {
+  if ((await osOf($)) === 'windows') {
+    const at = new Date(ms)
+    return clockOf(at.getHours(), at.getMinutes())
+  }
+
   const shown = await run($, ['/bin/date', '-r', String(Math.floor(ms / 1000)), '+%H:%M'])
 
   return shown.stdout.trim() || 'the time limit'
@@ -151,7 +249,9 @@ async function writeBeat($: EngineInterface, path: string, now: number): Promise
 }
 
 async function removeBeat($: EngineInterface, path: string): Promise<void> {
-  if (path.includes('/sleepwalk/beat-')) await run($, ['/bin/rm', '-f', path])
+  if (!path.includes('/sleepwalk/beat-')) return
+  if ((await osOf($)) === 'windows') await $.fs.remove(path).catch(() => undefined)
+  else await run($, ['/bin/rm', '-f', path])
 }
 
 /** Other sessions whose fresh heartbeat keeps the same hold going. */
@@ -182,10 +282,9 @@ async function lookForHolder($: EngineInterface): Promise<void> {
 }
 
 async function findHolder($: EngineInterface): Promise<LidHolder | null> {
-  const home = await $.env.get('HOME')
-  if (!home?.startsWith('/')) return null
+  const dir = await dirOf($)
+  if (dir === null) return null
 
-  const dir = beatDir(home)
   const now = await $.clock.now()
   const fresh = (await $.fs.list(dir).catch(() => []))
     .filter(entry => /^beat-\d+$/.test(entry.name) && now - entry.mtimeMs <= STALE_MS)
@@ -198,23 +297,47 @@ async function findHolder($: EngineInterface): Promise<LidHolder | null> {
   for (const entry of fresh) {
     const id = beatSession(await $.fs.read(`${dir}/${entry.name}`).catch(() => ''))
     if (id === null) continue
-    const chat = await chatFor($, home, id)
+    const chat = await chatFor($, id)
     if (chat) return chat
   }
   return { title: '', localId: '' }
 }
 
 /** The desktop app's chat for a transcript id, from the app's own file for it. */
-async function chatFor($: EngineInterface, home: string, sessionId: string): Promise<LidHolder | null> {
-  const found = await run($, ['/usr/bin/grep', '-rlF', '--include=local_*.json', `"cliSessionId":"${sessionId}"`, chatsDir(home)])
-  const path = found.stdout.split('\n')[0]?.trim()
+async function chatFor($: EngineInterface, sessionId: string): Promise<LidHolder | null> {
+  const wanted = `"cliSessionId":"${sessionId}"`
+  const isWindows = (await osOf($)) === 'windows'
+  let path: string | undefined
+  if (isWindows) {
+    const [local, roaming] = await Promise.all([$.env.get('LOCALAPPDATA'), $.env.get('APPDATA')])
+    const data = `${slashes(local ?? '').replace(/\/+$/, '')}/Claude-Data`
+    const dataNames = (await $.fs.list(data).catch(() => [])).filter(entry => entry.kind === 'dir').map(entry => entry.name)
+    for (const chats of winChatsDirs({ local: local ?? '', roaming: roaming ?? '', dataNames })) {
+      path = (await run($, findChatArgv(chats, sessionId))).stdout.split('\n')[0]?.trim()
+      if (path) break
+    }
+  } else {
+    const home = await $.env.get('HOME')
+    if (!home?.startsWith('/')) return null
+    const found = await run($, ['/usr/bin/grep', '-rlF', '--include=local_*.json', wanted, chatsDir(home)])
+    path = found.stdout.split('\n')[0]?.trim()
+  }
   if (!path) return null
 
-  return chatOf(await $.fs.read(path).catch(() => ''))
+  const text = await $.fs.read(path).catch(() => '')
+  // findstr matches the bare id anywhere in the file; grep already matched the whole pair.
+  return isWindows && !text.includes(wanted) ? null : chatOf(text)
 }
 
 /** The watcher's own reason from the system log, since the hold began. */
 async function reasonSince($: EngineInterface, startedAt: number): Promise<{ reason: string | null; isStillOff: boolean }> {
+  if ((await osOf($)) === 'windows') {
+    // The Windows watcher keeps its own log, emptied when a hold starts.
+    const dir = await dirOf($)
+    const log = dir === null ? '' : await $.fs.read(`${dir}/log`).catch(() => '')
+    return { reason: lastReason(log), isStillOff: isSleepStillOff(log) }
+  }
+
   const minutes = Math.ceil(((await $.clock.now()) - startedAt) / 60_000) + 1
   const shown = await run(
     $,
@@ -235,7 +358,11 @@ async function reasonSince($: EngineInterface, startedAt: number): Promise<{ rea
 }
 
 async function checkLeftover($: EngineInterface): Promise<void> {
-  const facts = await readFacts($)
+  let facts = await readFacts($)
+  if ((await osOf($)) === 'windows' && facts.isSleepOff === true && facts.watchers.length === 0) {
+    await mend($)
+    facts = await readFacts($)
+  }
   const isLeft = facts.isSleepOff === true && facts.watchers.length === 0
   if (isLeft !== (await read($, isLeftOff))) await update($, isLeftOff, () => isLeft)
   if (facts.watchers.length === 0) await removeStaleBeats($)
@@ -243,10 +370,9 @@ async function checkLeftover($: EngineInterface): Promise<void> {
 
 /** With no watcher running, a stale heartbeat file only marks a crash: delete it. */
 async function removeStaleBeats($: EngineInterface): Promise<void> {
-  const home = await $.env.get('HOME')
-  if (!home?.startsWith('/')) return
+  const dir = await dirOf($)
+  if (dir === null) return
 
-  const dir = beatDir(home)
   const now = await $.clock.now()
   const entries = await $.fs.list(dir).catch(() => [])
   for (const entry of entries) {
@@ -264,31 +390,38 @@ async function turnOn($: EngineInterface, cfg: Settings): Promise<string> {
   if (current.phase === 'asking') return 'The password box is already open.'
   if (current.phase === 'stopping') return 'Sleepwalk mode is turning off. Try again in a few seconds.'
 
-  const [pidRun, home] = await Promise.all([run($, ['/bin/sh', '-c', 'echo $PPID']), $.env.get('HOME')])
-  const pid = pidRun.stdout.trim()
-  if (!/^\d+$/.test(pid) || !home?.startsWith('/')) {
+  const host = await osOf($)
+  const [pid, dir] = await Promise.all([pidOf($), dirOf($)])
+  if (!/^\d+$/.test(pid) || dir === null) {
     const text = 'Stayed off: this session could not be found.'
     await say($, text, true)
     return text
   }
 
-  const [facts, thermal, ioreg] = await Promise.all([
-    readFacts($),
-    run($, ['/usr/bin/notifyutil', '-g', 'com.apple.system.thermalpressurelevel']),
-    run($, ['/usr/sbin/ioreg', '-r', '-n', 'AppleSmartBattery']),
-  ])
-  const refused = refusal({
-    battery: facts.battery,
-    floor: cfg.floor,
-    level: thermalLevel(thermal.stdout),
-    temp: temperature(ioreg.stdout),
-  })
-  if (refused) {
-    await say($, `Stayed off. ${refused}`, true)
-    return `Sleepwalk mode stays off. ${refused}`
+  let facts: Facts
+  if (host === 'windows') {
+    // No box to spare here: the watcher itself refuses a low battery or heat, and says so.
+    facts = await readFacts($)
+  } else {
+    const [read, thermal, ioreg] = await Promise.all([
+      readFacts($),
+      run($, ['/usr/bin/notifyutil', '-g', 'com.apple.system.thermalpressurelevel']),
+      run($, ['/usr/sbin/ioreg', '-r', '-n', 'AppleSmartBattery']),
+    ])
+    facts = read
+    const refused = refusal({
+      battery: facts.battery,
+      floor: cfg.floor,
+      level: thermalLevel(thermal.stdout),
+      temp: temperature(ioreg.stdout),
+    })
+    if (refused) {
+      await say($, `Stayed off. ${refused}`, true)
+      return `Sleepwalk mode stays off. ${refused}`
+    }
   }
 
-  const beat = beatPath(beatDir(home), pid)
+  const beat = beatPath(dir, pid)
   const now = await $.clock.now()
   await writeBeat($, beat, now)
   await update($, note, () => null)
@@ -299,7 +432,7 @@ async function turnOn($: EngineInterface, cfg: Settings): Promise<string> {
     const endsAtText = await clockText($, endsAt)
     await update($, hold, () => ({ phase: 'on', startedAt: now, endsAt, endsAtText, isJoined: true, pid, beat }))
     await afterOn($, cfg)
-    return `Joined the hold another session started. This Mac stays awake with the lid shut until ${endsAtText} at the latest.`
+    return `Joined the hold another session started. This ${named(host)} stays awake with the lid shut until ${endsAtText} at the latest.`
   }
 
   const endsAt = now + cfg.limitMs
@@ -308,6 +441,10 @@ async function turnOn($: EngineInterface, cfg: Settings): Promise<string> {
   // Keep the heartbeat fresh while the password box is open, so the watcher
   // finds it fresh however long the person takes to type.
   startBeating($, cfg)
+  if (host === 'windows') {
+    $.clock.after(1, () => void startWatcher($, cfg))
+    return `Starting. This PC stays awake with the lid shut until ${endsAtText} at the latest.`
+  }
   // The terminal draws the words at once, so the box need not wait there.
   const isMoving = (await $.session.surfaces()).some(surface => surface !== 'terminal')
   $.clock.after(isMoving ? ASK_MS : 1, () => void askPassword($, cfg))
@@ -338,7 +475,31 @@ async function askPassword($: EngineInterface, cfg: Settings): Promise<void> {
     return
   }
 
-  for (let tries = 0; tries < 10; tries++) {
+  await confirmOn($, asked, cfg, 10)
+}
+
+/** Windows: starts the watcher as the person. No password is asked. */
+async function startWatcher($: EngineInterface, cfg: Settings): Promise<void> {
+  const asked = await read($, hold)
+  if (asked.phase !== 'asking') return
+
+  const dir = asked.beat.slice(0, asked.beat.lastIndexOf('/'))
+  // The last hold's log still says why that one ended: empty it, so the wait
+  // below reads only what this hold's watcher writes.
+  await $.fs.write(`${dir}/log`, '').catch(() => undefined)
+  const done = await run($, watcherArgv(winScript($), 'start', dir, asked.endsAt / 1000, cfg.floor), 60_000)
+  if (done.exitCode !== 0) {
+    await stayOff($, asked, `Sleepwalk mode stays off: ${firstLine(done.stderr) || 'Windows did not start the watcher'}.`, true)
+    return
+  }
+
+  // PowerShell takes a few seconds to start and to load what it holds sleep with.
+  await confirmOn($, asked, cfg, 40)
+}
+
+/** Waits half a second at a time for the watcher to hold, then shows the hold, or says why there is none. */
+async function confirmOn($: EngineInterface, asked: LidHold, cfg: Settings, tries: number): Promise<void> {
+  for (let tried = 0; tried < tries; tried++) {
     const facts = await readFacts($)
     if (facts.isSleepOff === true && ownWatchers(facts, asked.beat).length > 0) {
       const now = await read($, hold)
@@ -349,7 +510,9 @@ async function askPassword($: EngineInterface, cfg: Settings): Promise<void> {
       await afterOn($, cfg)
       return
     }
-    await run($, ['/bin/sleep', '0.5'])
+    // On Windows the watcher logs why it would not hold, and that ends the wait.
+    if ((await osOf($)) === 'windows' && (await reasonSince($, asked.startedAt)).reason !== null) break
+    await pause($, 500)
   }
 
   const { reason } = await reasonSince($, asked.startedAt)
@@ -368,13 +531,16 @@ async function afterOn($: EngineInterface, cfg: Settings): Promise<void> {
   await update($, work, w => ({ ...w, lastWorkAt: h.startedAt }))
   startBeating($, cfg)
   $.ui.status(statusLine(h, null))
-  $.ui.toast(`Awake until ${h.endsAtText}. The screen stays unlocked.`)
+  const host = await osOf($)
+  $.ui.toast(host === 'windows' ? `Awake until ${h.endsAtText}.` : `Awake until ${h.endsAtText}. The screen stays unlocked.`)
   if (asksForPermission(await read($, mode)) !== false) {
     $.ui.toast('Prompts wait for you. Answer from your phone with Remote Control.')
   }
   await tellModel(
     $,
-    `Sleepwalk mode is on until ${h.endsAtText}. The Mac stays awake and unlocked with its lid shut, so every tool keeps working, computer use and desktop screenshots included. The person may be away: a question or a permission prompt waits until they answer, perhaps from their phone through Remote Control.`,
+    host === 'windows'
+      ? `Sleepwalk mode is on until ${h.endsAtText}. The PC stays awake with its lid shut, so tools keep working. The person may be away: a question or a permission prompt waits until they answer, perhaps from their phone through Remote Control.`
+      : `Sleepwalk mode is on until ${h.endsAtText}. The Mac stays awake and unlocked with its lid shut, so every tool keeps working, computer use and desktop screenshots included. The person may be away: a question or a permission prompt waits until they answer, perhaps from their phone through Remote Control.`,
   )
 }
 
@@ -428,34 +594,44 @@ async function heartbeat($: EngineInterface, cfg: Settings): Promise<void> {
     const count = await others($, h)
     await update($, reading, () => ({ battery: facts.battery.percent, isOnBattery: facts.battery.isOnBattery, others: count }))
     $.ui.status(statusLine(h, facts.battery.percent))
+  } catch {
+    // The session ended mid-beat; the watcher sees the heartbeat stop.
   } finally {
     isBeating = false
   }
 }
 
 /** The watcher ended the hold by itself: a guardrail, a signal, or a crash. */
-async function ended($: EngineInterface, h: LidHold, cfg: Settings, facts: Facts): Promise<void> {
+async function ended($: EngineInterface, h: LidHold, cfg: Settings, seen: Facts): Promise<void> {
   stopBeating()
   await removeBeat($, h.beat)
   await update($, hold, () => OFF)
   $.ui.status(undefined)
 
-  const { reason, isStillOff } = await reasonSince($, h.startedAt)
+  const host = await osOf($)
+  let facts = seen
+  let { reason, isStillOff } = await reasonSince($, h.startedAt)
+  if (host === 'windows' && (facts.isSleepOff === true || isStillOff)) {
+    // A killed watcher left the lid setting changed: put it back, with no password to ask for.
+    await mend($)
+    facts = await readFacts($)
+    isStillOff = facts.isSleepOff === true
+  }
   const why = reason ? words(reason) : 'the watcher stopped'
   if (facts.isSleepOff === true || isStillOff) {
     await update($, isLeftOff, () => true)
     await update($, isLeftoverHidden, () => false)
     await say($, `Ended (${why}), but sleep is still off.`, true)
-    await notice($, `the hold ended (${why}), but sleep is still off on this Mac.`)
+    await notice($, `the hold ended (${why}), but sleep is still off on this ${named(host)}.`)
   } else if (facts.isSleepOff === null) {
     await say($, `Ended (${why}). Check with /lid status.`, true)
-    await notice($, `the hold ended (${why}); pmset did not answer, so sleep was not checked.`)
+    await notice($, `the hold ended (${why}); ${host === 'windows' ? 'Windows' : 'pmset'} did not answer, so sleep was not checked.`)
   } else {
     await say($, `Sleep back on: ${why}.`)
     await notice($, `sleep is back on: ${why}.`)
   }
   $.ui.toast(`Sleep back on: ${why}.`)
-  await tellModel($, 'Sleepwalk mode is off. Shutting the lid sleeps the Mac again.')
+  await tellModel($, `Sleepwalk mode is off. Shutting the lid sleeps the ${named(host)} again.`)
 }
 
 async function turnOff($: EngineInterface, cfg: Settings, reason: string): Promise<string> {
@@ -465,7 +641,7 @@ async function turnOff($: EngineInterface, cfg: Settings, reason: string): Promi
 
   stopBeating()
   if (h.phase === 'asking') {
-    await stayOff($, h, 'Stayed off. Typing the password now changes nothing.')
+    await stayOff($, h, (await osOf($)) === 'windows' ? 'Stayed off.' : 'Stayed off. Typing the password now changes nothing.')
     return 'Sleepwalk mode stays off.'
   }
 
@@ -475,11 +651,11 @@ async function turnOff($: EngineInterface, cfg: Settings, reason: string): Promi
 
   let text: string
   if ((await others($, h)) > 0) {
-    text = `Off here. Another session still keeps the Mac awake.`
+    text = `Off here. Another session still keeps the ${named(await osOf($))} awake.`
   } else {
     let facts = await readFacts($)
     for (let tries = 0; tries < 12 && (facts.isSleepOff !== false || ownWatchers(facts, h.beat).length > 0); tries++) {
-      await run($, ['/bin/sleep', '1.25'])
+      await pause($, 1250)
       facts = await readFacts($)
     }
     if (facts.isSleepOff === false) {
@@ -496,7 +672,7 @@ async function turnOff($: EngineInterface, cfg: Settings, reason: string): Promi
   else await say($, text, text.endsWith('sleep is still off.'))
   await notice($, text === '' ? `sleep is back on: ${why}.` : text)
   $.ui.status(undefined)
-  await tellModel($, 'Sleepwalk mode is off. Shutting the lid sleeps the Mac again.')
+  await tellModel($, `Sleepwalk mode is off. Shutting the lid sleeps the ${named(await osOf($))} again.`)
 
   void lookForHolder($)
 
@@ -504,6 +680,18 @@ async function turnOff($: EngineInterface, cfg: Settings, reason: string): Promi
 }
 
 async function restoreSleep($: EngineInterface): Promise<void> {
+  if ((await osOf($)) === 'windows') {
+    // checkLeftover puts the lid setting back itself on Windows.
+    await checkLeftover($)
+    if (await read($, isLeftOff)) {
+      await say($, 'The lid setting is still changed. Set "When I close the lid" in Control Panel, under Power Options.', true)
+      return
+    }
+    await say($, 'Sleep back on.')
+    $.ui.toast('Sleep back on.')
+    return
+  }
+
   const done = await run(
     $,
     restoreArgv('sleepwalk wants to turn sleep back on. Sleep is off on this Mac, so a shut lid does not sleep it.'),
@@ -543,12 +731,19 @@ async function statusText($: EngineInterface, cfg: Settings): Promise<string> {
     lines.push(`Sleepwalk mode: ${h.phase === 'asking' ? 'waiting for the password' : h.phase === 'stopping' ? 'turning off' : 'off'}.`)
   }
 
+  const host = await osOf($)
   const watching = facts.watchers.map(x => x.pid).join(', ')
+  const sleep = facts.isSleepOff === true ? 'off' : facts.isSleepOff === false ? 'on' : 'unknown'
   lines.push(
-    `Sleep: ${facts.isSleepOff === true ? 'off' : facts.isSleepOff === false ? 'on' : 'unknown'} (pmset SleepDisabled ${facts.isSleepOff === true ? 1 : facts.isSleepOff === false ? 0 : '?'}).${watching ? ` Root watcher running: pid ${watching}.` : ' No root watcher is running.'}`,
+    host === 'windows'
+      ? `Sleep: ${sleep}.${watching ? ` Watcher running: pid ${watching}.` : ' No watcher is running.'}`
+      : `Sleep: ${sleep} (pmset SleepDisabled ${facts.isSleepOff === true ? 1 : facts.isSleepOff === false ? 0 : '?'}).${watching ? ` Root watcher running: pid ${watching}.` : ' No root watcher is running.'}`,
   )
   const { percent, isOnBattery } = facts.battery
-  lines.push(`Battery: ${percent === null ? 'unknown' : `${percent}%`}, ${isOnBattery ? 'on battery' : 'on the charger'}.`)
+  // Windows reads the battery only while a watcher runs, and a desktop PC has none.
+  if (host !== 'windows' || percent !== null) {
+    lines.push(`Battery: ${percent === null ? 'unknown' : `${percent}%`}, ${isOnBattery ? 'on battery' : 'on the charger'}.`)
+  }
 
   const asks = asksForPermission(m)
   lines.push(
@@ -558,7 +753,11 @@ async function statusText($: EngineInterface, cfg: Settings): Promise<string> {
         ? `Permission mode: ${m}. No prompt waits for a person.`
         : 'Permission mode: not known yet.',
   )
-  lines.push(`Limits: ${duration(cfg.limitMs)}, battery floor ${cfg.floor}% on battery, thermal pressure level ${HEAVY}, battery ${HOT / 100} °C.`)
+  lines.push(
+    host === 'windows'
+      ? `Limits: ${duration(cfg.limitMs)}, battery floor ${cfg.floor}% on battery, heat that makes Windows slow the PC down.`
+      : `Limits: ${duration(cfg.limitMs)}, battery floor ${cfg.floor}% on battery, thermal pressure level ${HEAVY}, battery ${HOT / 100} °C.`,
+  )
 
   return lines.join('\n')
 }
@@ -569,6 +768,8 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     const started = await next(e)
+    os = null
+    await osOf($)
     await $.command.register({
       name: 'lid',
       description: 'Keep this session working with the lid closed: on [minutes], off or status',
@@ -684,6 +885,7 @@ export const register: Register = (on, options) => {
       read($, holder),
     ])
     const now = await $.clock.now()
+    const host = await osOf($)
     const asks = asksForPermission(m)
     const els = $.ui.resolve(e)
     const { Box, Button, Text } = els
@@ -774,7 +976,7 @@ export const register: Register = (on, options) => {
     }
 
     if (held.phase === 'asking') {
-      return below(Box, rest, moonRow(moon?.source ?? '', null, wordsOf([{ text: 'Type your Mac password', tone: 'plain' }])))
+      return below(Box, rest, moonRow(moon?.source ?? '', null, wordsOf([{ text: host === 'windows' ? 'Keeping this PC awake...' : 'Type your Mac password', tone: 'plain' }])))
     }
 
     if (held.phase === 'stopping') {
@@ -827,9 +1029,13 @@ export const register: Register = (on, options) => {
           still,
           'sleepwalk',
           'other',
-          <Text>{other.title ? `Awake: ${shortTitle(other.title)}` : 'Another chat keeps the Mac awake'}</Text>,
+          <Text>{other.title ? `Awake: ${shortTitle(other.title)}` : `Another chat keeps the ${named(host)} awake`}</Text>,
           other.localId ? (
-            <Button key="open" label="Open" onPress={() => void run($, ['/usr/bin/open', chatLink(other.localId)])} />
+            <Button
+              key="open"
+              label="Open"
+              onPress={() => void run($, host === 'windows' ? openArgv(chatLink(other.localId)) : ['/usr/bin/open', chatLink(other.localId)])}
+            />
           ) : null,
           ...(goingRow === null ? warning : []),
         )

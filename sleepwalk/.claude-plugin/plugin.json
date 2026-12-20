@@ -1,7 +1,7 @@
 {
   "name": "sleepwalk",
-  "version": "3.0.0",
-  "description": "Keeps a Claude Code session working with the MacBook lid shut, then turns sleep back on when the work ends.",
+  "version": "4.0.0",
+  "description": "Keeps a Claude Code session working with the laptop lid shut, on macOS and Windows, then turns sleep back on when the work ends.",
   "author": {
     "name": "Adam Al Shoomary",
     "url": "https://github.com/adamalshoomary"
@@ -9,11 +9,13 @@
   "license": "MIT",
   "keywords": [
     "macos",
+    "windows",
     "sleep",
     "lid",
     "clamshell",
     "caffeinate",
-    "pmset"
+    "pmset",
+    "powercfg"
   ],
   "types": "./types/index.d.ts",
   "userConfig": {
