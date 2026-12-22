@@ -1,23 +1,20 @@
 <div align="center">
 
-# sleepwalk
+<a href="https://adamalshoomary.github.io/sleepwalk/"><picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="/.github/readme/still-dark.png"><source media="(prefers-reduced-motion: reduce)" srcset="/.github/readme/still.png"><source media="(prefers-color-scheme: dark)" srcset="/.github/readme/logo-dark.webp"><img src="/.github/readme/logo.webp" alt="sleepwalk. The name is a bed: someone sleeps on the low letters, between the two tall ones, and a shut laptop on the s keeps glowing. The sleeper sits up with both arms out, still asleep, then lies down again." width="838"></picture></a>
 
 **Shut your laptop. Claude keeps working.**
 
-Sleep comes back on by itself after 2 hours, or sooner if you stop it.
+<a href="https://adamalshoomary.github.io/sleepwalk/"><img src="/.github/readme/install-button.svg" alt="Install sleepwalk" height="44"></a>
 
-[![Release](https://img.shields.io/github/v/release/adamalshoomary/sleepwalk?label=release&color=4c3f91)](https://github.com/adamalshoomary/sleepwalk/releases/latest)
-[![Licence](https://img.shields.io/badge/licence-MIT-718096)](/sleepwalk/LICENSE)
-
-<a href="https://adamalshoomary.github.io/sleepwalk/"><img src="/.github/site/install-button.svg" alt="Install sleepwalk" height="44"></a>
+<a href="/.github/docs/demo.mp4"><img src="/.github/docs/demo.gif" alt="A Claude chat starts a long job: clone the requests library, run its tests and fix what fails. A click on the moon in the footer brings up a row that says Awake until 15:51. The lid shuts, and the same job keeps running in the Claude app on a phone. When the lid opens, the tests pass and the Mac is still awake."></a>
 
 </div>
 
-![A Claude chat starts a long job: clone the requests library, run its tests and fix what fails. A click on the moon in the footer brings up a row that says Awake until 15:51. The lid shuts, and the same job keeps running in the Claude app on a phone. When the lid opens, the tests pass and the Mac is still awake.](/.github/docs/demo.gif)
+Click the moon under the prompt, then shut the lid. Sleep comes back on by itself after 2 hours, or sooner if you stop it. [Watch it with sound](/.github/docs/demo.mp4).
 
-<p align="center"><sub><a href="/.github/docs/demo.mp4">Watch with sound</a></sub></p>
+While sleepwalk is on, the screen may not lock. Anyone who opens the lid can find the laptop unlocked. Never run a shut laptop in a bag, on a bed or under a blanket. Keep it on a hard surface.
 
-## Install
+### Install
 
 Paste this into Claude Code, on macOS or Windows:
 
@@ -25,16 +22,7 @@ Paste this into Claude Code, on macOS or Windows:
 Install the sleepwalk mod from https://github.com/adamalshoomary/sleepwalk.
 ```
 
-<details>
-<summary>Another way to install</summary>
-
-In the desktop app: click **+** next to the prompt box, then **Plugins**, then **Add marketplace**. Type `adamalshoomary/sleepwalk`, then click **Add plugin**.
-
-</details>
-
-## Use
-
-![Off: a small moon button in the footer under the prompt, beside the model name. On: a row above the prompt with a filled moon, "Awake until 21:10, 2 h left, battery 59%", and a Stop button.](/sleepwalk/docs/band.png)
+### Use
 
 | Do this | When |
 |---|---|
@@ -45,9 +33,7 @@ In the desktop app: click **+** next to the prompt box, then **Plugins**, then *
 
 A Mac asks for your password once. Windows asks for nothing. In a new chat, the moon shows after your first message.
 
-> [!WARNING]
-> While sleepwalk is on, the screen may not lock. Anyone who opens the lid can find the laptop unlocked.
-> Never run a shut laptop in a bag, on a bed or under a blanket. Keep it on a hard surface.
+### More
 
 <details>
 <summary>Before you shut the lid</summary>
@@ -100,6 +86,13 @@ sleepwalk finds out by itself whether it runs on macOS or Windows.
 5. Nothing stays installed. On a Mac the helper writes one line to the system log when it starts and one when it ends. On Windows it keeps those lines in `%LOCALAPPDATA%\sleepwalk\log`.
 
 To check the mod, run these in the `sleepwalk` folder of this repository: `claude plugin test .` on either system, `sh tests/watcher.test.sh` on a Mac, and `powershell -ExecutionPolicy Bypass -File tests\watcher.test.ps1` on Windows. The watcher tests use fake readings and change nothing.
+
+</details>
+
+<details>
+<summary>Another way to install</summary>
+
+In the desktop app: click **+** next to the prompt box, then **Plugins**, then **Add marketplace**. Type `adamalshoomary/sleepwalk`, then click **Add plugin**.
 
 </details>
 
