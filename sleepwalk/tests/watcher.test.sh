@@ -3,13 +3,19 @@
 #
 # Nothing here needs root or changes a power setting. Each test runs a copy of
 # the watcher whose system commands (pmset, ioreg, notifyutil, caffeinate,
-# logger, system_profiler) are fakes that read and write files in a temporary
+# logger, system_profiler, stat) are fakes that read and write files in a temporary
 # folder. The copy waits 1 s per check and calls a heartbeat stale after 3 s.
+#
+# Each test has its own folder and waits for what it needs to see, so a busy
+# Mac, a second copy of these tests or a real hold does not change a result.
 
 here=$(cd "$(dirname "$0")" && pwd)
 source_file="$here/../hooks/watcher.sh"
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+watcher=
+beater=
+session_pid=
+trap 'cleanup; rm -rf "$work"' EXIT
 bin="$work/bin"
 mkdir -p "$bin"
 failed=0
@@ -21,7 +27,7 @@ s="$FAKE/state"
 case "$1 $2" in
   "-a disablesleep") echo "$3" >"$s/sleep" ;;
   "-g ") printf ' SleepDisabled\t\t%s\n' "$(cat "$s/sleep")" ;;
-  "-g batt") cat "$s/batt" ;;
+  "-g batt") echo look >>"$s/looks"; cat "$s/batt" ;;
   "sleepnow ") echo sleepnow >>"$s/calls" ;;
 esac
 EOF
@@ -54,6 +60,11 @@ cat >"$bin/system_profiler" <<'EOF'
 #!/bin/sh
 cat "$FAKE/state/displays"
 EOF
+cat >"$bin/stat" <<'EOF'
+#!/bin/sh
+[ -f "$FAKE/state/vanish" ] && rm -f "$3"
+exec /usr/bin/stat "$@"
+EOF
 chmod +x "$bin"/*
 
 sed -e "s#/usr/bin/pmset#$bin/pmset#g" \
@@ -61,6 +72,7 @@ sed -e "s#/usr/bin/pmset#$bin/pmset#g" \
   -e "s#/usr/bin/notifyutil#$bin/notifyutil#g" \
   -e "s#/usr/bin/caffeinate#$bin/caffeinate#g" \
   -e "s#/usr/bin/logger#$bin/logger#g" \
+  -e "s#/usr/bin/stat#$bin/stat#g" \
   -e "s#/usr/sbin/system_profiler#$bin/system_profiler#g" \
   -e 's#^stale=90$#stale=3#' \
   -e 's#/bin/sleep 5 &#/bin/sleep 1 \&#' \
@@ -74,10 +86,11 @@ external_display="$builtin_display
           Resolution: 3840 x 2160 (2160p/4K UHD 1 - Ultra High Definition)"
 
 # Sets up a fresh fake Mac: sleep on, lid open, on the charger at 80%, cool.
+cases=0
 fresh() {
-  FAKE="$work/case"
+  cases=$((cases + 1))
+  FAKE="$work/case-$cases"
   export FAKE
-  rm -rf "$FAKE"
   mkdir -p "$FAKE/state" "$FAKE/beats"
   echo 0 >"$FAKE/state/sleep"
   echo No >"$FAKE/state/lid"
@@ -86,6 +99,7 @@ fresh() {
   printf '%s\n' "$builtin_display" >"$FAKE/state/displays"
   : >"$FAKE/state/calls"
   : >"$FAKE/state/log"
+  : >"$FAKE/state/looks"
   battery ac 80
 }
 
@@ -95,31 +109,54 @@ battery() {
     "$source_name" "$2" >"$FAKE/state/batt"
 }
 
-# Starts a stand-in session process and a heartbeat file for it.
+# Runs a condition every 0.1 s until it holds, for up to 30 s.
+soon() {
+  i=0
+  until eval "$1"; do
+    i=$((i + 1))
+    [ "$i" -gt 300 ] && return 1
+    sleep 0.1
+  done
+}
+
+# Starts a stand-in session process whose heartbeat stays fresh. `touch -c`
+# never makes a file, so a heartbeat that a test removes stays removed.
 session() {
   sleep 600 &
   session_pid=$!
   touch "$FAKE/beats/beat-$session_pid"
+  (while :; do touch -c "$FAKE"/beats/beat-*; sleep 0.5; done) 2>/dev/null &
+  beater=$!
 }
 
 # Starts the watcher the way the mod does: in the background, under set -m,
-# so it has its own process group and can trap INT.
+# so it has its own process group. A shell makes a job started with & ignore
+# INT, and a script cannot trap a signal that was ignored when it started, so
+# perl first sets INT back to its default. Returns once the hold has begun.
 start() {
   until_s=${1:-$(($(date +%s) + 3600))}
-  watcher=$(/bin/sh -c 'set -m; /bin/sh "$@" </dev/null >/dev/null 2>&1 & echo $!' \
+  watcher=$(/usr/bin/perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' \
+    /bin/sh -c 'set -m; /bin/sh "$@" </dev/null >/dev/null 2>&1 & echo $!' \
     launcher "$work/watcher.sh" "$until_s" 25 4000 2 "$FAKE/beats")
-  sleep 1.5
+  soon 'says "sleep off until"'
 }
 
-# Waits up to 8 s for the watcher to exit.
+# Waits for the watcher to exit.
 ended() {
-  i=0
-  while kill -0 "$watcher" 2>/dev/null; do
-    i=$((i + 1))
-    [ "$i" -gt 40 ] && return 1
-    sleep 0.2
-  done
-  return 0
+  soon '! kill -0 "$watcher" 2>/dev/null'
+}
+
+# Waits until the watcher has finished one more full check, then says whether
+# it still runs. The battery is read once per check.
+holds_on() {
+  looks=$(wc -l <"$FAKE/state/looks")
+  soon '[ "$(wc -l <"$FAKE/state/looks")" -ge $((looks + 2)) ] || ! kill -0 "$watcher" 2>/dev/null'
+  kill -0 "$watcher" 2>/dev/null
+}
+
+# The display hold of this test's watcher, and of no other.
+display_hold() {
+  pgrep -f "$bin/caffeinate -d -i -u -t [0-9]+ -w $watcher\$" >/dev/null
 }
 
 check() {
@@ -137,39 +174,45 @@ says() {
   grep -q "$1" "$FAKE/state/log"
 }
 
+# Ends what a test started, and waits for the watcher, so that nothing of it
+# runs into the next test.
 cleanup() {
-  kill "$watcher" 2>/dev/null
-  [ -n "${session_pid:-}" ] && kill "$session_pid" 2>/dev/null
-  wait 2>/dev/null
+  [ -n "$watcher" ] && kill "$watcher" 2>/dev/null && ended
+  for pid in $beater $session_pid; do
+    kill "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+  done
+  watcher=
+  beater=
   session_pid=
 }
 
 fresh; session; start
-check "turns sleep off and keeps the display awake" '[ "$(cat "$FAKE/state/sleep")" = 1 ] && grep -q "caffeinate -d -i -u -t" "$FAKE/state/calls"'
-check "the display hold runs while the hold runs" 'pgrep -f "bin/caffeinate -d -i -u" >/dev/null'
-check "keeps holding while the heartbeat is fresh" 'touch "$FAKE/beats/beat-$session_pid"; sleep 1.5; kill -0 "$watcher"'
+check "turns sleep off and keeps the display awake" '[ "$(cat "$FAKE/state/sleep")" = 1 ] && soon "grep -q \"caffeinate -d -i -u -t\" \"$FAKE/state/calls\""'
+check "the display hold runs while the hold runs" 'soon display_hold'
+check "keeps holding while the heartbeat is fresh" 'holds_on'
 rm "$FAKE/beats/beat-$session_pid"
 check "turning the mode off ends the hold" 'ended && says "sleep on: turned off"'
 check "sleep is back on afterwards" '[ "$(cat "$FAKE/state/sleep")" = 0 ]'
 check "no sleepnow with the lid open" '! grep -q sleepnow "$FAKE/state/calls"'
-check "the display hold ends with the watcher" 'sleep 0.5; ! pgrep -f "bin/caffeinate -d -i -u" >/dev/null'
+check "the display hold ends with the watcher" 'soon "! display_hold"'
 cleanup
 
 fresh; session; start
 kill "$session_pid"
+wait "$session_pid" 2>/dev/null
 check "a crashed or closed session ends the hold" 'ended && says "sleep on: the session ended"'
 check "sleep is back on after the session ends" '[ "$(cat "$FAKE/state/sleep")" = 0 ]'
 cleanup
 
 fresh; session; start
+kill "$beater"
+wait "$beater" 2>/dev/null
 check "a stale heartbeat ends the hold" 'ended && says "sleep on: no heartbeat for 3 s"'
 cleanup
 
-fresh; session; start $(($(date +%s) + 3))
-(while :; do touch "$FAKE/beats/beat-$session_pid" 2>/dev/null; sleep 1; done) &
-toucher=$!
+fresh; session; start $(($(date +%s) + 5))
 check "the time limit ends the hold" 'ended && says "sleep on: time limit"'
-kill "$toucher"
 cleanup
 
 fresh; session; battery battery 20; start
@@ -177,7 +220,7 @@ check "battery under the floor ends the hold" 'ended && says "sleep on: battery 
 cleanup
 
 fresh; session; battery ac 20; start
-check "the floor does not apply on the charger" 'kill -0 "$watcher"'
+check "the floor does not apply on the charger" 'holds_on'
 cleanup
 
 fresh; session; start
@@ -211,24 +254,27 @@ rm "$FAKE/beats/beat-$session_pid"
 check "with an external display, no sleepnow" 'ended && ! grep -q sleepnow "$FAKE/state/calls"'
 cleanup
 
-fresh; session; first=$session_pid
+fresh; session
 sleep 600 &
 second=$!
 touch "$FAKE/beats/beat-$second"
-(while :; do touch "$FAKE/beats/beat-$second"; sleep 1; done) &
-toucher=$!
 start
-rm "$FAKE/beats/beat-$first"
-check "a joined session keeps the hold going" 'sleep 1.5; kill -0 "$watcher"'
-kill "$toucher"
+rm "$FAKE/beats/beat-$session_pid"
+check "a joined session keeps the hold going" 'holds_on'
 rm "$FAKE/beats/beat-$second"
 check "the hold ends when the last session turns off" 'ended && says "sleep on: turned off"'
-kill "$first" "$second" 2>/dev/null
+kill "$second"
+wait "$second" 2>/dev/null
 cleanup
 
 fresh; session; touch "$FAKE/beats/beat-x1"; start
 rm "$FAKE/beats/beat-$session_pid"
 check "a heartbeat name that is no pid counts for nothing" 'ended && says "sleep on: turned off"'
+cleanup
+
+fresh; session; start
+: >"$FAKE/state/vanish"
+check "a heartbeat removed during a check counts as turned off" 'ended && says "sleep on: turned off"'
 cleanup
 
 fresh

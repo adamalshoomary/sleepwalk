@@ -13,6 +13,8 @@ import { arrowBusy, arrowIn, arrowStill, BAND_W, ICON_PX } from './icons'
 // hides that version until a newer one comes out. A pop-up says so once per
 // version too, since the app hides the line while its next-step box is up. Nothing installs without
 // the click. Offline, or with nonessential traffic turned off, nothing shows.
+// A copy from Anthropic's plugin directory never checks: the directory reviews
+// each version and delivers it, so GitHub can be ahead of what it offers.
 
 /** How long a check stands before the next one asks GitHub again. */
 const CHECK_EVERY_MS = 24 * 60 * 60 * 1000
@@ -42,6 +44,15 @@ export function isNewer(a: string, b: string): boolean {
     if (x[i] !== y[i]) return (x[i] ?? 0) > (y[i] ?? 0)
   }
   return false
+}
+
+/**
+ * The marketplace an installed copy came from, read from its folder,
+ * `.../cache/<marketplace>/<plugin>/<version>`; undefined for any other folder,
+ * such as a copy under development.
+ */
+export function marketplaceOf(root: string): string | undefined {
+  return /\/cache\/([^/]+)\/[^/]+\/[^/]+\/?$/.exec(root.replaceAll('\\', '/'))?.[1]
 }
 
 function versionIn(text: string): string | undefined {
@@ -77,6 +88,7 @@ async function kept($: EngineInterface): Promise<Kept | undefined> {
 async function check($: EngineInterface) {
   if (await $.env.get('CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC')) return
   const name = $.plugin.name
+  if ((marketplaceOf($.plugin.root) ?? name) !== name) return
   const current = await installedVersion($)
   if (current === undefined) return
   const now = await $.clock.now()

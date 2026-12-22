@@ -9,13 +9,13 @@ Sleep comes back on by itself after 2 hours, or sooner if you stop it.
 [![Release](https://img.shields.io/github/v/release/adamalshoomary/sleepwalk?label=release&color=4c3f91)](https://github.com/adamalshoomary/sleepwalk/releases/latest)
 [![Licence](https://img.shields.io/badge/licence-MIT-718096)](/sleepwalk/LICENSE)
 
-<a href="https://adamalshoomary.github.io/sleepwalk/"><img src="/sleepwalk/site/install-button.svg" alt="Install sleepwalk" height="44"></a>
+<a href="https://adamalshoomary.github.io/sleepwalk/"><img src="/.github/site/install-button.svg" alt="Install sleepwalk" height="44"></a>
 
 </div>
 
-![A Claude chat starts a long job: clone the requests library, run its tests and fix what fails. A click on the moon in the footer brings up a row that says Awake until 15:51. The lid shuts, and the same job keeps running in the Claude app on a phone. When the lid opens, the tests pass and the Mac is still awake.](/sleepwalk/docs/demo.gif)
+![A Claude chat starts a long job: clone the requests library, run its tests and fix what fails. A click on the moon in the footer brings up a row that says Awake until 15:51. The lid shuts, and the same job keeps running in the Claude app on a phone. When the lid opens, the tests pass and the Mac is still awake.](/.github/docs/demo.gif)
 
-<p align="center"><sub><a href="/sleepwalk/docs/demo.mp4">Watch with sound</a></sub></p>
+<p align="center"><sub><a href="/.github/docs/demo.mp4">Watch with sound</a></sub></p>
 
 ## Install
 

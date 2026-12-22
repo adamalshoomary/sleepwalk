@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Source of sleepwalk/site/card.png, the 1280x640 link preview card.
+  Source of .github/site/card.png, the 1280x640 link preview card.
   GitHub shows it when someone shares the repository link (Settings, Social preview).
   The install page uses it as og:image.
 
@@ -8,12 +8,12 @@
   This file shows the frame at the card's size.
 
   To render it again on macOS, from the repository root:
-  1. Run: python3 -m http.server 8000 --directory sleepwalk
+  1. Run: python3 -m http.server 8000 --directory .github
   2. Run:
      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --hide-scrollbars \
        --force-device-scale-factor=1 --window-size=1280,640 --use-angle=metal --enable-gpu \
        --user-data-dir="$(mktemp -d)" --virtual-time-budget=6000 \
-       --screenshot=sleepwalk/site/card.png "http://127.0.0.1:8000/site/index.html?card"
+       --screenshot=.github/site/card.png "http://127.0.0.1:8000/site/index.html?card"
   The page needs a web server. A browser blocks its scripts when the file is opened from disk.
 -->
 <html lang="en">

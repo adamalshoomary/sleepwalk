@@ -1,11 +1,16 @@
 {
   "name": "sleepwalk",
-  "version": "4.1.0",
+  "version": "5.0.0",
   "description": "Keeps a Claude Code session working with the laptop lid shut, on macOS and Windows, then turns sleep back on at the time limit you set.",
   "author": {
     "name": "Adam Al Shoomary",
     "url": "https://github.com/adamalshoomary"
   },
+  "homepage": "https://adamalshoomary.github.io/sleepwalk/",
+  "repository": "https://github.com/adamalshoomary/sleepwalk",
+  "documentationUrl": "https://github.com/adamalshoomary/sleepwalk#readme",
+  "supportUrl": "https://github.com/adamalshoomary/sleepwalk/issues",
+  "privacyPolicyUrl": "https://github.com/adamalshoomary/sleepwalk/blob/main/sleepwalk/PRIVACY.md",
   "license": "MIT",
   "keywords": [
     "macos",
@@ -18,6 +23,9 @@
     "powercfg"
   ],
   "types": "./types/index.d.ts",
+  "network": {
+    "hosts": ["raw.githubusercontent.com"]
+  },
   "userConfig": {
     "timeLimitMinutes": {
       "type": "number",

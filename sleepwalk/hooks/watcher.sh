@@ -117,10 +117,12 @@ while :; do
     case $pid in
       '' | *[!0-9]*) continue ;;
     esac
+    # A session can remove its heartbeat between the listing and this line:
+    # that file counts as gone, like one removed before the check.
+    seen=$(/usr/bin/stat -f %m "$f" 2>/dev/null) || continue
     files=$((files + 1))
     /bin/kill -0 "$pid" 2>/dev/null || continue
     alive=$((alive + 1))
-    seen=$(/usr/bin/stat -f %m "$f" 2>/dev/null) || continue
     [ $((now - seen)) -le "$stale" ] && fresh=$((fresh + 1))
   done
   [ "$files" -eq 0 ] && restore "turned off"

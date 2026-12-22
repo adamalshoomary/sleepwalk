@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { Engine, MockClock } from 'claude-code/testing'
 
 import { arrowIn, arrowStill, BAND_W } from '../hooks/icons'
-import { isNewer } from '../hooks/update'
+import { isNewer, marketplaceOf } from '../hooks/update'
 
 // The hooks below stand for the engine and the network: the installed
 // plugin.json, the one on GitHub, the store, and `claude plugin update`.
@@ -107,6 +107,13 @@ test('versions compare by number', async () => {
   expect(isNewer('1.0.0', '1.0.0')).toBe(false)
   expect(isNewer('0.9.9', '1.0.0')).toBe(false)
   expect(isNewer('main', '1.0.0')).toBe(false)
+})
+
+test('the folder says which marketplace a copy came from', async () => {
+  expect(marketplaceOf(`/Users/a/.claude/plugins/cache/${NAME}/${NAME}/4.1.0`)).toBe(NAME)
+  expect(marketplaceOf(`/Users/a/.claude/plugins/cache/anthropic-plugin-directory/${NAME}/4.1.0-0921efe3c382`)).toBe('anthropic-plugin-directory')
+  expect(marketplaceOf(`C:\\Users\\a\\.claude\\plugins\\cache\\anthropic-plugin-directory\\${NAME}\\4.1.0`)).toBe('anthropic-plugin-directory')
+  expect(marketplaceOf(`/Users/a/code/${NAME}/${NAME}`)).toBe(undefined)
 })
 
 test('a newer version is offered, and Update installs it', async ($, on) => {
