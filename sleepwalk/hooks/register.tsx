@@ -1,12 +1,11 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, RenderChildren, Timer } from 'claude-code'
 
-import type { LidHold, LidHolder, LidWork } from '../types'
+import type { LidHold, LidHolder } from '../types'
 import {
   BEAT_MS,
   HEAVY,
   HOT,
-  IDLE_MS,
   PASSWORD_MS,
   STALE_MS,
   asksForPermission,
@@ -50,8 +49,7 @@ import type { Words } from './words'
 // sleep off and is the one process that turns it back on: when every session's
 // heartbeat stops, at the time limit, on low battery or heat, or on a signal.
 // This module writes the heartbeat while the session works, draws the band
-// while the Mac is kept awake, the footer's moon switch and /lid, and stops
-// beating 2 minutes after the work ends.
+// while the Mac is kept awake, and the footer's moon switch and /lid.
 //
 // On Windows no password is needed: the watcher is hooks/watcher.ps1, started
 // as the person, and what it writes in the heartbeat folder is how this
@@ -69,12 +67,9 @@ const OFF: LidHold = {
   pid: '',
   beat: '',
 }
-const NO_WORK: LidWork = { isTurnRunning: false, pending: 0, lastWorkAt: 0 }
-const BUSY = ['pending', 'running', 'waiting']
 
 const hold = atom({ plugin: 'sleepwalk', key: 'hold' } as const, OFF)
 const note = atom({ plugin: 'sleepwalk', key: 'note' } as const, null)
-const work = atom({ plugin: 'sleepwalk', key: 'work' } as const, NO_WORK)
 const reading = atom({ plugin: 'sleepwalk', key: 'reading' } as const, null)
 const mode = atom({ plugin: 'sleepwalk', key: 'mode' } as const, '')
 const isLeftOff = atom({ plugin: 'sleepwalk', key: 'isSleepLeftOff' } as const, false)
@@ -464,7 +459,7 @@ async function askPassword($: EngineInterface, cfg: Settings): Promise<void> {
 
   const dir = asked.beat.slice(0, asked.beat.lastIndexOf('/'))
   const args = [String(Math.floor(asked.endsAt / 1000)), String(cfg.floor), String(HOT), String(HEAVY), dir]
-  const prompt = `sleepwalk wants to turn off sleep until ${asked.endsAtText}, so this Claude session keeps working with the lid shut. Sleep comes back on when the work ends.`
+  const prompt = `sleepwalk wants to turn off sleep until ${asked.endsAtText}, so this Claude session keeps working with the lid shut. Sleep comes back on at that time, or sooner if you stop it.`
   const done = await run($, passwordArgv(prompt, script, args), PASSWORD_MS)
 
   if (done.exitCode !== 0) {
@@ -528,7 +523,6 @@ async function stayOff($: EngineInterface, h: LidHold, text: string, isWarning =
 
 async function afterOn($: EngineInterface, cfg: Settings): Promise<void> {
   const h = await read($, hold)
-  await update($, work, w => ({ ...w, lastWorkAt: h.startedAt }))
   startBeating($, cfg)
   $.ui.status(statusLine(h, null))
   const host = await osOf($)
@@ -578,16 +572,6 @@ async function heartbeat($: EngineInterface, cfg: Settings): Promise<void> {
     }
     if (now >= h.endsAt) {
       await turnOff($, cfg, 'time limit')
-      return
-    }
-
-    const w = await read($, work)
-    const agents = await $.agent.list().catch(() => [])
-    const isBusy = w.isTurnRunning || w.pending > 0 || agents.some(agent => BUSY.includes(agent.status))
-    if (isBusy) {
-      await update($, work, x => ({ ...x, lastWorkAt: now }))
-    } else if (now - Math.max(w.lastWorkAt, h.startedAt) >= IDLE_MS) {
-      await turnOff($, cfg, 'work ended')
       return
     }
 
@@ -715,18 +699,12 @@ async function restoreSleep($: EngineInterface): Promise<void> {
 }
 
 async function statusText($: EngineInterface, cfg: Settings): Promise<string> {
-  const [h, w, m, facts] = await Promise.all([read($, hold), read($, work), read($, mode), readFacts($)])
+  const [h, m, facts] = await Promise.all([read($, hold), read($, mode), readFacts($)])
   const now = await $.clock.now()
   const lines: string[] = []
 
   if (h.phase === 'on') {
     lines.push(`Sleepwalk mode: on until ${h.endsAtText}, ${duration(h.endsAt - now)} left.${h.isJoined ? ' This session joined a hold another session started.' : ''}`)
-    const idle = now - Math.max(w.lastWorkAt, h.startedAt)
-    lines.push(
-      w.isTurnRunning || w.pending > 0
-        ? 'Work: running. The hold ends 2 minutes after the work ends.'
-        : `Work: none for ${duration(idle)}. The hold ends after 2 minutes with no work.`,
-    )
   } else {
     lines.push(`Sleepwalk mode: ${h.phase === 'asking' ? 'waiting for the password' : h.phase === 'stopping' ? 'turning off' : 'off'}.`)
   }
@@ -811,28 +789,7 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
-  on('turn.start', async ($, e, next) => {
-    if (e.agentId === undefined) {
-      const now = await $.clock.now()
-      await update($, work, w => ({ ...w, isTurnRunning: true, lastWorkAt: now }))
-    }
-    return next(e)
-  })
-
-  on('turn.complete', async ($, e, next) => {
-    if (e.agentId === undefined) {
-      const now = await $.clock.now()
-      await update($, work, w => ({ ...w, isTurnRunning: false, lastWorkAt: now }))
-    }
-    return next(e)
-  })
-
-  // The stop reports work still in flight: background commands and agents,
-  // and wake-ups the session has scheduled. Each one counts as work.
   on('classic.Stop', async ($, e, next) => {
-    const pending = (e.background_tasks?.length ?? 0) + (e.session_crons?.length ?? 0)
-    const now = await $.clock.now()
-    await update($, work, w => ({ ...w, pending, lastWorkAt: now }))
     if (e.permission_mode) await update($, mode, () => e.permission_mode ?? '')
     return next(e)
   })

@@ -19,9 +19,6 @@ export const STALE_MS = 90_000
 /** How often a holding session writes its heartbeat and checks the watcher. */
 export const BEAT_MS = 15_000
 
-/** The hold ends this long after the session's work ends. */
-export const IDLE_MS = 120_000
-
 /** How long the password box may stay open. */
 export const PASSWORD_MS = 300_000
 
@@ -285,7 +282,6 @@ export function restoreArgv(prompt: string): string[] {
 export function words(reason: string): string {
   const fixed: Record<string, string> = {
     'turned off': 'the mode was turned off',
-    'work ended': 'the work ended 2 minutes ago',
     'time limit': 'the time limit passed',
     'session ended': 'the session ended',
     'the session ended': 'the session ended',

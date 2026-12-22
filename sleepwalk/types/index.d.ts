@@ -21,15 +21,6 @@ export type LidHold = {
 /** The last outcome the band shows, such as why sleep came back on. */
 export type LidNote = { text: string; isWarning: boolean }
 
-/** Whether the session is working, so the hold can end 2 minutes after. */
-export type LidWork = {
-  isTurnRunning: boolean
-  /** Background commands, agents and scheduled wake-ups at the last stop. */
-  pending: number
-  /** The last time work was seen, in ms since the epoch. */
-  lastWorkAt: number
-}
-
 /** What the last heartbeat read, for the band and the status line. */
 export type LidReading = {
   battery: number | null
@@ -58,7 +49,6 @@ declare module 'claude-code' {
     'sleepwalk': {
       hold: LidHold
       note: LidNote | null
-      work: LidWork
       reading: LidReading | null
       /** The permission mode the classic hooks last reported; '' until then. */
       mode: string

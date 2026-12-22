@@ -4,7 +4,7 @@
 
 **Shut your laptop. Claude keeps working.**
 
-Sleep comes back on by itself when the work ends.
+Sleep comes back on by itself after 2 hours, or sooner if you stop it.
 
 [![Release](https://img.shields.io/github/v/release/adamalshoomary/sleepwalk?label=release&color=4c3f91)](https://github.com/adamalshoomary/sleepwalk/releases/latest)
 [![Licence](https://img.shields.io/badge/licence-MIT-718096)](/sleepwalk/LICENSE)
@@ -13,7 +13,7 @@ Sleep comes back on by itself when the work ends.
 
 </div>
 
-![A Claude chat starts a long job: clone the requests library, run its tests and fix what fails. A click on Stay awake with lid shut turns the band's moon on. The lid shuts, and the chat keeps moving on a phone through Remote Control. When the lid opens, the tests pass and the band still says Awake until 15:25.](/sleepwalk/docs/demo.gif)
+![A Claude chat starts a long job: clone the requests library, run its tests and fix what fails. A click on the moon in the footer brings up a row that says Awake until 15:51. The lid shuts, and the same job keeps running in the Claude app on a phone. When the lid opens, the tests pass and the Mac is still awake.](/sleepwalk/docs/demo.gif)
 
 <p align="center"><sub><a href="/sleepwalk/docs/demo.mp4">Watch with sound</a></sub></p>
 
@@ -63,8 +63,7 @@ While one chat keeps the laptop awake, your other chats show **Awake:** and that
 
 At the first of these:
 
-- 2 minutes after the work ends. Background commands, agents and `/loop` wake-ups count as work.
-- After 2 hours, or the limit you set, from 5 to 720 minutes.
+- After 2 hours, or the limit you set, from 5 to 720 minutes. Sleep stays off while Claude waits for your next message.
 - On battery, at 25% charge.
 - When the laptop gets hot.
 - When the chat ends, or you click **Stop** or type `/lid off`.

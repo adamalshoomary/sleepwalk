@@ -421,15 +421,17 @@ describe('the mode in a session on Windows', () => {
     await band.unmount()
   })
 
-  test('the hold ends 2 minutes after the work ends', async ($, on) => {
+  test('the hold stays on with no work, until the time limit', async ($, on) => {
     const pc = newPc()
     const clock = await start($, on, pc)
     await lid($, 'on')
     await clock.advance(STARTED_MS)
-    await clock.advance(140_000)
+    await clock.advance(60 * 60_000)
+    expect(pc.isWatching).toBe(true)
 
+    await clock.advance(61 * 60_000)
     expect(pc.isWatching).toBe(false)
-    expect(pc.lines).toContain('sleepwalk: Sleep back on: the work ended 2 minutes ago.')
+    expect(pc.lines).toContain('sleepwalk: Sleep back on: the time limit passed.')
     expect(macCalls(pc)).toEqual([])
   })
 

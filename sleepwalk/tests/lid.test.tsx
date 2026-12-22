@@ -426,7 +426,7 @@ describe('the mode in a session', () => {
     expect(mac.files.size).toBe(0)
   })
 
-  test('the hold ends 2 minutes after the work ends, not while a turn runs', async ($, on) => {
+  test('the hold stays on after the work ends, until the time limit', async ($, on) => {
     const clock = mock.clock(on, { now: T0 })
     const mac = newMac()
     fakeMac(on, mac, clock)
@@ -439,13 +439,14 @@ describe('the mode in a session', () => {
     expect(mac.watcher).not.toBeNull()
 
     await $.turn.complete({ answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' })
-    await clock.advance(60_000)
+    await clock.advance(60 * 60_000)
     expect(mac.watcher).not.toBeNull()
+    expect(mac.sleep).toBe(1)
 
-    await clock.advance(90_000)
+    await clock.advance(50 * 60_000)
     expect(mac.watcher).toBeNull()
     expect(mac.sleep).toBe(0)
-    expect(mac.lines).toContain('sleepwalk: Sleep back on: the work ended 2 minutes ago.')
+    expect(mac.lines).toContain('sleepwalk: Sleep back on: the time limit passed.')
     const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
     expect(await bandText(band)).toBe('engine')
     await band.unmount()

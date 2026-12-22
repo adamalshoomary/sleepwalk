@@ -1,7 +1,7 @@
 {
   "name": "sleepwalk",
-  "version": "4.0.0",
-  "description": "Keeps a Claude Code session working with the laptop lid shut, on macOS and Windows, then turns sleep back on when the work ends.",
+  "version": "4.1.0",
+  "description": "Keeps a Claude Code session working with the laptop lid shut, on macOS and Windows, then turns sleep back on at the time limit you set.",
   "author": {
     "name": "Adam Al Shoomary",
     "url": "https://github.com/adamalshoomary"
